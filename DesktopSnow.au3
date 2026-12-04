@@ -1,12 +1,12 @@
 ﻿#Region ;**** Directives created by AutoIt3Wrapper_GUI ****
 #AutoIt3Wrapper_Icon=..\Users\User\Downloads\Lumo-generated-2026-12-03-20.46.ico
 #AutoIt3Wrapper_Res_Description=Снег на рабочем столе
-#AutoIt3Wrapper_Res_Fileversion=1.1.0.0
+#AutoIt3Wrapper_Res_Fileversion=1.3.0.0
 #AutoIt3Wrapper_Res_ProductName=DesktopSnow
 #EndRegion ;**** Directives created by AutoIt3Wrapper_GUI ****
 #Region ;**** Параметры сборки ****
 #AutoIt3Wrapper_Res_Description=Снег на рабочем столе
-#AutoIt3Wrapper_Res_Fileversion=1.1.0.0
+#AutoIt3Wrapper_Res_Fileversion=1.3.0.0
 #AutoIt3Wrapper_Res_ProductName=DesktopSnow
 #EndRegion
 
@@ -16,13 +16,15 @@
 #include "Include\SnOverlay.au3"
 #include "Include\SnWindows.au3"
 #include "Include\SnEngine.au3"
+#include "Include\SnCleaner.au3"
 
 Opt("MustDeclareVars", 1)
 Opt("TrayAutoPause", 0)
 Opt("TrayMenuMode", 3)
 Opt("TrayOnEventMode", 0)
 
-Global $g_idToggle, $g_idPiles, $g_idMelt, $g_idPauseFS, $g_idAuto, $g_idReset, $g_idAbout, $g_idExit
+; --- все глобальные переменные ДО любых вызовов ---
+Global $g_idToggle, $g_idPiles, $g_idMelt, $g_idPauseFS, $g_idCall, $g_idAuto, $g_idReset, $g_idAbout, $g_idExit
 Global $g_idInt[4], $g_idWind[3], $g_idFPS[3]
 Global $g_hPrev = TimerInit()
 Global $g_hTickEnum = TimerInit()
@@ -41,6 +43,7 @@ Config_Load()
 Overlay_Init()
 WinTrack_Init()
 Engine_Init()
+Cleaner_Init()
 Tray_Build()
 WinTrack_Enumerate()
 
@@ -67,6 +70,7 @@ Func Tray_Build()
    $g_idFPS[1] = TrayCreateItem("30 FPS (обычно)", $mFPS)
    $g_idFPS[2] = TrayCreateItem("60 FPS (плавно)", $mFPS)
    TrayCreateItem("")
+   $g_idCall = TrayCreateItem("Позвать уборщика")
    $g_idAuto = TrayCreateItem("Запускать с Windows")
    $g_idReset = TrayCreateItem("Сбросить сугробы")
    TrayCreateItem("")
@@ -144,6 +148,8 @@ Func Tray_Handle()
          $g_bPauseFS = Not $g_bPauseFS
          Config_Save()
          Tray_Refresh()
+      Case $g_idCall
+         Cleaner_Force()
       Case $g_idAuto
          Local $bNew = Not Autostart_IsOn()
          Autostart_Set($bNew)
@@ -156,10 +162,12 @@ Func Tray_Handle()
       Case $g_idReset
          Engine_ResetPiles()
       Case $g_idAbout
-         MsgBox(64, $APP_NAME, "Снег на рабочем столе, v1.1" & @CRLF & @CRLF & _
+         MsgBox(64, $APP_NAME, "Снег на рабочем столе, v1.3" & @CRLF & @CRLF & _
                "Снежинки падают сверху, копятся на окнах и внизу экрана," & @CRLF & _
                "осыпаются при быстром движении/сворачивании и тают." & @CRLF & _
-               "Поверх полноэкранных окон снег автоматически прячется." & @CRLF & @CRLF & _
+               "Поверх полноэкранных окон снег автоматически прячется." & @CRLF & _
+               "Когда снег внизу доходит до лимита — приезжает трактор или метла;" & @CRLF & _
+               "тракторист при этом бурчит что-то в окошке." & @CRLF & @CRLF & _
                "Двойной клик по значку в трее — вкл/выкл снега." & @CRLF & _
                "Настройки: " & $g_sIniFile)
       Case $g_idExit
@@ -168,6 +176,7 @@ Func Tray_Handle()
 EndFunc
 
 Func _Cleanup()
+   Cleaner_Shutdown()
    Overlay_Shutdown()
    DllCall("winmm.dll", "long", "timeEndPeriod", "long", 1)
 EndFunc
@@ -175,7 +184,7 @@ EndFunc
 While 1
    Tray_Handle()
 
-   ; проверка полноэкранного окна (независимо от паузы)
+   ; проверка полноэкранного активного окна
    If TimerDiff($g_hTickFull) > 300 Then
       $g_hTickFull = TimerInit()
       If $g_bPauseFS Then
@@ -215,7 +224,9 @@ While 1
       WinTrack_Update($dt)
       Engine_Update($dt)
       Engine_UpdatePiles($dt)
+      Cleaner_Update($dt)
       Engine_Render()
+      Cleaner_Render()
       Overlay_Present()
 
       Local $rLeft = (1000.0 / $g_iFPS) - TimerDiff($hFrame)
