@@ -132,13 +132,15 @@ EndFunc
 Func WinTrack_Update($dt)
    For $s = 0 To $MAX_WIN - 1
       If $g_aWin[$s][$W_HWND] = 0 Then ContinueLoop
-      ; свернули/закрыли/скрыли — снег сразу осыпается
+
+      ; мгновенное осыпание при сворачивании / закрытии / скрытии
       Local $iState = WinGetState($g_aWin[$s][$W_HWND])
       If @error Or Not BitAND($iState, 2) Or BitAND($iState, 16) Then
          WinTrack_ShedAll($s)
          $g_aWin[$s][$W_HWND] = 0
          ContinueLoop
       EndIf
+
       Local $aR = _GetRect($g_aWin[$s][$W_HWND])
       If Not IsArray($aR) Then ContinueLoop
       Local $L = $aR[0] - $g_VX
@@ -196,7 +198,7 @@ Func WinTrack_ShedAll($s)
    Next
    $g_aWin[$s][$W_ACT] = 0
 EndFunc
-; Активное окно развёрнуто на весь экран? (для авто-паузы снега)
+
 Func WinTrack_IsFullscreenForeground()
    Local $a = DllCall("user32.dll", "hwnd", "GetForegroundWindow")
    Local $hFg = $a[0]
@@ -205,10 +207,10 @@ Func WinTrack_IsFullscreenForeground()
    If $sClass = "Progman" Or $sClass = "WorkerW" Then Return False
    Local $iState = WinGetState($hFg)
    If @error Then Return False
-   If BitAND($iState, 16) Then Return False          ; свёрнутое — не пауза
-   If BitAND($iState, 32) Then Return True           ; максимизировано
+   If BitAND($iState, 16) Then Return False
+   If BitAND($iState, 32) Then Return True
    Local $aR = _GetRect($hFg)
    If Not IsArray($aR) Then Return False
-   If $aR[2] >= $g_VW - 8 And $aR[3] >= $g_VH - 8 Then Return True  ; borderless fullscreen
+   If $aR[2] >= $g_VW - 8 And $aR[3] >= $g_VH - 8 Then Return True
    Return False
 EndFunc

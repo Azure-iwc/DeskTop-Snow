@@ -2,8 +2,8 @@
 #include <GDIPlus.au3>
 #include <WindowsConstants.au3>
 
-Global $g_hOverlay = 0, $g_hScreenDC = 0, $g_hMemDC = 0, $g_hGuiDC = 0, $g_hDIB = 0
-Global $g_hGraphics = 0, $g_hBrushPile = 0
+Global $g_hOverlay = 0, $g_hScreenDC = 0, $g_hMemDC = 0, $g_hGuiDC = 0
+Global $g_hBitmap = 0, $g_hGraphics = 0, $g_hBrushPile = 0
 Global $g_VX = 0, $g_VY = 0, $g_VW = 0, $g_VH = 0
 
 Global $g_aSprite[9]
@@ -47,23 +47,8 @@ Func Overlay_CreateSurface()
    $aTmp = DllCall("gdi32.dll", "ptr", "CreateCompatibleDC", "ptr", $g_hScreenDC)
    $g_hMemDC = $aTmp[0]
 
-   Local $tBI = DllStructCreate("dword;long;long;ushort;ushort;dword;dword;long;long;dword;dword")
-   DllStructSetData($tBI, 1, 40)
-   DllStructSetData($tBI, 2, $g_VW)
-   DllStructSetData($tBI, 3, -$g_VH)
-   DllStructSetData($tBI, 4, 1)
-   DllStructSetData($tBI, 5, 32)
-   Local $aRet = DllCall("gdi32.dll", "ptr", "CreateDIBSection", "ptr", $g_hScreenDC, _
-         "struct*", $tBI, "uint", 0, "ptr*", 0, "ptr", 0, "dword", 0)
-   If @error Or $aRet[0] = 0 Then
-      MsgBox(16, "DesktopSnow", "CreateDIBSection failed.")
-      Exit
-   EndIf
-   $g_hDIB = $aRet[0]
-   DllCall("gdi32.dll", "ptr", "SelectObject", "ptr", $g_hMemDC, "ptr", $g_hDIB)
-
-   ; GDI+ рисует прямо в DIB-поверхность (быстро, без конвертации каждый кадр)
-   $g_hGraphics = _GDIPlus_GraphicsCreateFromHDC($g_hMemDC)
+   $g_hBitmap = _GDIPlus_BitmapCreateFromScan0($g_VW, $g_VH)
+   $g_hGraphics = _GDIPlus_ImageGetGraphicsContext($g_hBitmap)
    _GDIPlus_GraphicsSetSmoothingMode($g_hGraphics, 2)
    _GDIPlus_GraphicsClear($g_hGraphics, 0xFF000000)
 EndFunc
@@ -73,9 +58,9 @@ Func Overlay_DestroySurface()
       _GDIPlus_GraphicsDispose($g_hGraphics)
       $g_hGraphics = 0
    EndIf
-   If $g_hDIB <> 0 Then
-      DllCall("gdi32.dll", "bool", "DeleteObject", "ptr", $g_hDIB)
-      $g_hDIB = 0
+   If $g_hBitmap <> 0 Then
+      _GDIPlus_BitmapDispose($g_hBitmap)
+      $g_hBitmap = 0
    EndIf
    If $g_hMemDC <> 0 Then
       DllCall("gdi32.dll", "bool", "DeleteDC", "ptr", $g_hMemDC)
@@ -111,9 +96,12 @@ EndFunc
 
 Func Overlay_Present()
    If $g_hGraphics = 0 Then Return
-   DllCall("gdiplus.dll", "int", "GdipFlush", "handle", $g_hGraphics, "int", 0)
+   Local $hHBmp = _GDIPlus_BitmapCreateHBITMAPFromBitmap($g_hBitmap, 0xFF000000)
+   Local $hOld = DllCall("gdi32.dll", "ptr", "SelectObject", "ptr", $g_hMemDC, "ptr", $hHBmp)
    DllCall("gdi32.dll", "bool", "BitBlt", "ptr", $g_hGuiDC, "int", 0, "int", 0, _
          "int", $g_VW, "int", $g_VH, "ptr", $g_hMemDC, "int", 0, "int", 0, "dword", 0x00CC0020)
+   DllCall("gdi32.dll", "ptr", "SelectObject", "ptr", $g_hMemDC, "ptr", $hOld[0])
+   DllCall("gdi32.dll", "bool", "DeleteObject", "ptr", $hHBmp)
 EndFunc
 
 Func Overlay_CheckResize()

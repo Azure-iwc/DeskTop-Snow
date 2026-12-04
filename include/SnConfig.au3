@@ -13,7 +13,7 @@ Global $g_iWind      = 1
 Global $g_bPiles     = True
 Global $g_bMelt      = True
 Global $g_iFPS       = 30
-Global $g_bPauseFS   = True   ; пауза поверх полноэкранных окон
+Global $g_bPauseFS   = True
 
 Global Const $g_aIntensityCount[4] = [150, 350, 700, 1200]
 Global Const $g_aIntensityName[4]  = ["Слабый", "Средний", "Сильный", "Метель"]
