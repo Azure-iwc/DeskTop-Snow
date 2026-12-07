@@ -8,7 +8,7 @@ Global Const $SHAKE_SPEED  = 550.0
 
 Global Const $W_HWND = 0, $W_L = 1, $W_T = 2, $W_W = 3, $W_H = 4, _
       $W_PL = 5, $W_PT = 6, $W_PW = 7, $W_COLS = 8, $W_CW = 9, _
-      $W_ACT = 10, $W_VX = 11, $W_VY = 12, $W_FIELDS = 13
+      $W_ACT = 10, $W_VX = 11, $W_VY = 12, $W_Z = 13, $W_FIELDS = 14
 
 Global $g_aWin[$MAX_WIN][$W_FIELDS]
 Global $g_aPile[$MAX_WIN][$MAX_COLS]
@@ -19,6 +19,7 @@ Func WinTrack_Init()
       $g_aWin[$s][$W_ACT] = 0
       $g_aWin[$s][$W_COLS] = 1
       $g_aWin[$s][$W_CW] = $COL_W
+      $g_aWin[$s][$W_Z] = 999999
    Next
 EndFunc
 
@@ -102,7 +103,7 @@ Func WinTrack_Enumerate()
       Local $L = $aR[0] - $g_VX
       Local $T = $aR[1] - $g_VY
       If $aR[2] < 60 Or $aR[3] < 24 Then ContinueLoop
-      If $T < 2 Or $T > $g_VH - 8 Then ContinueLoop
+      If $T > $g_VH - 8 Then ContinueLoop
       If $L > $g_VW - 20 Or $L + $aR[2] < 20 Then ContinueLoop
 
       Local $slot = -1, $free = -1
@@ -119,6 +120,7 @@ Func WinTrack_Enumerate()
          Local $aLocal[4] = [$L, $T, $aR[2], $aR[3]]
          _WinInitSlot($slot, $hWnd, $aLocal)
       EndIf
+      $g_aWin[$slot][$W_Z] = $i
       $aSeen[$slot] = 1
    Next
    For $s = 0 To $MAX_WIN - 1
@@ -132,15 +134,6 @@ EndFunc
 Func WinTrack_Update($dt)
    For $s = 0 To $MAX_WIN - 1
       If $g_aWin[$s][$W_HWND] = 0 Then ContinueLoop
-
-      ; мгновенное осыпание при сворачивании / закрытии / скрытии
-      Local $iState = WinGetState($g_aWin[$s][$W_HWND])
-      If @error Or Not BitAND($iState, 2) Or BitAND($iState, 16) Then
-         WinTrack_ShedAll($s)
-         $g_aWin[$s][$W_HWND] = 0
-         ContinueLoop
-      EndIf
-
       Local $aR = _GetRect($g_aWin[$s][$W_HWND])
       If Not IsArray($aR) Then ContinueLoop
       Local $L = $aR[0] - $g_VX

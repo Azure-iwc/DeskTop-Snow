@@ -259,14 +259,40 @@ Func Engine_UpdatePiles($dt)
    EndIf
 EndFunc
 
+; Рисуем сугроб только на НЕ перекрытых участках кромки
 Func _DrawPile($s, $L, $T, $W, $cols, $cw)
+   Local $z = 999999
+   If $s >= 0 Then $z = $g_aWin[$s][$W_Z]
+
+   ; окна, которые лежат ВЫШЕ и пересекают полосу сугроба
+   Local $oL[$MAX_WIN], $oT[$MAX_WIN], $oR[$MAX_WIN], $oB[$MAX_WIN]
+   Local $oN = 0
+   For $k = 0 To $MAX_WIN - 1
+      If $k = $s Then ContinueLoop
+      If $g_aWin[$k][$W_HWND] = 0 Then ContinueLoop
+      If $g_aWin[$k][$W_Z] >= $z Then ContinueLoop
+      Local $kl = $g_aWin[$k][$W_L]
+      Local $kt = $g_aWin[$k][$W_T]
+      Local $kr = $kl + $g_aWin[$k][$W_W]
+      Local $kb = $kt + $g_aWin[$k][$W_H]
+      If $kr <= $L Or $kl >= $L + $W Then ContinueLoop
+      If $kb <= $T - 40 Or $kt >= $T + 2 Then ContinueLoop
+      $oL[$oN] = $kl
+      $oT[$oN] = $kt
+      $oR[$oN] = $kr
+      $oB[$oN] = $kb
+      $oN += 1
+   Next
+
    Local $step = 1
    If $cols > 150 Then $step = Int($cols / 150) + 1
+   Local $half = $cw * $step / 2
+
    Local $aPts[$cols + 3][2]
    Local $n = 0
-   $n += 1
-   $aPts[$n][0] = $L
-   $aPts[$n][1] = $T + 1
+   Local $bOpen = False
+   Local $lastX = 0
+
    For $c = 0 To $cols - 1 Step $step
       Local $h
       If $s = -1 Then
@@ -274,15 +300,52 @@ Func _DrawPile($s, $L, $T, $W, $cols, $cw)
       Else
          $h = $g_aPile[$s][$c]
       EndIf
-      $n += 1
-      $aPts[$n][0] = $L + ($c + 0.5) * $cw
-      $aPts[$n][1] = $T - $h
+      Local $x = $L + ($c + 0.5) * $cw
+
+      Local $vis = True
+      For $k = 0 To $oN - 1
+         If $x >= $oL[$k] And $x <= $oR[$k] Then
+            If ($T >= $oT[$k] And $T <= $oB[$k]) Or ($T - $h >= $oT[$k] And $T - $h <= $oB[$k]) Then
+               $vis = False
+               ExitLoop
+            EndIf
+         EndIf
+      Next
+
+      If $vis Then
+         If Not $bOpen Then
+            $n = 0
+            Local $lx = $x - $half
+            If $lx < $L Then $lx = $L
+            $n += 1
+            $aPts[$n][0] = $lx
+            $aPts[$n][1] = $T + 1
+            $bOpen = True
+         EndIf
+         $n += 1
+         $aPts[$n][0] = $x
+         $aPts[$n][1] = $T - $h
+         $lastX = $x + $half
+         If $lastX > $L + $W Then $lastX = $L + $W
+      Else
+         If $bOpen Then
+            $n += 1
+            $aPts[$n][0] = $lastX
+            $aPts[$n][1] = $T + 1
+            $aPts[0][0] = $n
+            _GDIPlus_GraphicsFillPolygon($g_hGraphics, $aPts, $g_hBrushPile)
+            $bOpen = False
+         EndIf
+      EndIf
    Next
-   $n += 1
-   $aPts[$n][0] = $L + $W
-   $aPts[$n][1] = $T + 1
-   $aPts[0][0] = $n
-   _GDIPlus_GraphicsFillPolygon($g_hGraphics, $aPts, $g_hBrushPile)
+
+   If $bOpen Then
+      $n += 1
+      $aPts[$n][0] = $lastX
+      $aPts[$n][1] = $T + 1
+      $aPts[0][0] = $n
+      _GDIPlus_GraphicsFillPolygon($g_hGraphics, $aPts, $g_hBrushPile)
+   EndIf
 EndFunc
 
 Func Engine_Render()

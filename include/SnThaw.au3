@@ -8,7 +8,7 @@ Global Const $MAX_DROP = 140
 
 ; сосулька: 0 x, 1 len, 2 w, 3 state(0нет/1висит/2падает/3лежит), 4 y, 5 vy, 6 drip
 Global $g_aIce[$MAX_ICE][7]
-Global $g_aDrop[$MAX_DROP][4]   ; 0 x, 1 y, 2 vy, 3 alive
+Global $g_aDrop[$MAX_DROP][4]
 
 Global $g_iThawPhase = 0
 Global $g_bSnowPaused = False
@@ -21,6 +21,10 @@ Global $g_rBucketX = 100.0
 Global $g_rBucketTarget = 100.0
 Global $g_hBucketTimer = TimerInit()
 Global $g_iCaught = 0
+
+Global $g_bIceHits = True
+Global $g_aIceHits[$MAX_WIN]
+Global $g_aIceHitsHwnd[$MAX_WIN]
 
 Global $g_hBrIce = 0, $g_hBrIce2 = 0, $g_hBrWater = 0
 Global $g_hBrBucket = 0, $g_hBrBucket2 = 0, $g_hBrTyre = 0
@@ -38,10 +42,24 @@ Func Thaw_Init()
    For $i = 0 To $MAX_DROP - 1
       $g_aDrop[$i][3] = 0
    Next
+   Thaw_ResetHits()
+   $g_bIceHits = (IniRead($g_sIniFile, "General", "IceHits", "1") = "1")
    $g_iThawPhase = 0
    $g_bSnowPaused = False
    $g_hThawTimer = TimerInit()
    $g_rThawNext = 180000 + Random() * 240000
+EndFunc
+
+Func Thaw_ResetHits()
+   For $i = 0 To $MAX_WIN - 1
+      $g_aIceHits[$i] = 0
+      $g_aIceHitsHwnd[$i] = 0
+   Next
+EndFunc
+
+Func Thaw_ToggleHits()
+   $g_bIceHits = Not $g_bIceHits
+   IniWrite($g_sIniFile, "General", "IceHits", _B2I($g_bIceHits))
 EndFunc
 
 Func Thaw_Shutdown()
@@ -106,9 +124,35 @@ Func _ThawRandomIceX()
    Return Random() * $g_VW
 EndFunc
 
+; попадание сосульки в окно
+Func _ThawHitWindow($k, $x, $y)
+   Local $h = $g_aWin[$k][$W_HWND]
+   For $j = 1 To 4
+      Engine_SpawnChunk($x, $y - 6, (Random() - 0.5) * 200, -50 - Random() * 70)
+   Next
+   ; свои окна и безымянные не трогаем
+   If _GetClass($h) = "AutoIt v3 GUI" Then Return
+   If WinGetTitle($h) = "" Then Return
+
+   If $g_aIceHitsHwnd[$k] <> $h Then
+      $g_aIceHitsHwnd[$k] = $h
+      $g_aIceHits[$k] = 0
+   EndIf
+   $g_aIceHits[$k] += 1
+
+   WinTrack_ShedAll($k)
+
+   If $g_aIceHits[$k] >= 5 Then
+      WinClose($h)
+   Else
+      WinSetState($h, "", @SW_MINIMIZE)
+   EndIf
+EndFunc
+
 Func Thaw_Start()
    If $g_iThawPhase = 1 Then Return
    $g_rIceBaseY = _ThawBaseY()
+   Thaw_ResetHits()
    For $i = 0 To $MAX_ICE - 1
       $g_aIce[$i][3] = 0
    Next
@@ -171,13 +215,13 @@ Func Thaw_Reset()
    For $i = 0 To $MAX_DROP - 1
       $g_aDrop[$i][3] = 0
    Next
+   Thaw_ResetHits()
    $g_bSnowPaused = False
    $g_iThawPhase = 0
    $g_hThawTimer = TimerInit()
    $g_rThawNext = 180000 + Random() * 240000
 EndFunc
 
-; вызов уборщика нужного типа (использует чередование SnCleaner)
 Func Thaw_CallTractor()
    If $g_bCleanActive Then Return
    $g_iCleanLastType = 1
@@ -194,7 +238,6 @@ Func Thaw_CallBroom()
    _CleanerStart()
 EndFunc
 
-; трактор счищает лежащие осколки
 Func _ThawClearPassed($x, $dir)
    For $i = 0 To $MAX_ICE - 1
       If $g_aIce[$i][3] <> 3 Then ContinueLoop
@@ -215,21 +258,15 @@ Func _ThawClearPassed($x, $dir)
 EndFunc
 
 Func Thaw_Update($dt)
-   ; во время оттепели уборщик не выезжает сам
    If $g_iThawPhase = 1 Then $g_hCleanCooldown = TimerInit()
 
    Switch $g_iThawPhase
       Case 0
          If TimerDiff($g_hThawTimer) > $g_rThawNext Then Thaw_Start()
 
-      Case 1
-         For $i = 0 To $MAX_ICE - 1
+               For $i = 0 To $MAX_ICE - 1
             If $g_aIce[$i][3] <> 1 Then ContinueLoop
-            $g_aIce[$i][1] -= $dt * 1.1
-            If $g_aIce[$i][1] < 6 Then
-               $g_aIce[$i][3] = 0
-               ContinueLoop
-            EndIf
+            ; сосульки не тают — только капают, длина сохраняется
             $g_aIce[$i][6] -= $dt
             If $g_aIce[$i][6] <= 0 Then
                $g_aIce[$i][6] = 0.6 + Random() * 1.8
@@ -269,13 +306,37 @@ Func Thaw_Update($dt)
             If $st = 2 Then
                $g_aIce[$i][5] += 520 * $dt
                $g_aIce[$i][4] += $g_aIce[$i][5] * $dt
-               If $g_aIce[$i][4] + $g_aIce[$i][1] >= $g_rIceBaseY Then
-                  $g_aIce[$i][3] = 3
-                  $g_aIce[$i][4] = $g_rIceBaseY
-                  For $k = 1 To 3
-                     Engine_SpawnChunk($g_aIce[$i][0], $g_rIceBaseY - 6, _
-                           (Random() - 0.5) * 160, -40 - Random() * 60)
+               Local $tip = $g_aIce[$i][4] + $g_aIce[$i][1]
+               Local $prevTip = $tip - $g_aIce[$i][5] * $dt
+               Local $hitWin = False
+
+               If $g_bIceHits Then
+                  For $k = 0 To $MAX_WIN - 1
+                     If $g_aWin[$k][$W_HWND] = 0 Then ContinueLoop
+                     Local $wt = $g_aWin[$k][$W_T]
+                     If $wt < 2 Then ContinueLoop
+                     If $wt >= $g_VH - 80 Then ContinueLoop   ; панель задач защищена
+                     If $prevTip > $wt Then ContinueLoop
+                     If $tip < $wt Then ContinueLoop
+                     Local $wl = $g_aWin[$k][$W_L]
+                     If $g_aIce[$i][0] < $wl Then ContinueLoop
+                     If $g_aIce[$i][0] > $wl + $g_aWin[$k][$W_W] Then ContinueLoop
+                     _ThawHitWindow($k, $g_aIce[$i][0], $wt)
+                     $g_aIce[$i][3] = 0
+                     $hitWin = True
+                     ExitLoop
                   Next
+               EndIf
+
+               If Not $hitWin Then
+                  If $tip >= $g_rIceBaseY Then
+                     $g_aIce[$i][3] = 3
+                     $g_aIce[$i][4] = $g_rIceBaseY
+                     For $k = 1 To 3
+                        Engine_SpawnChunk($g_aIce[$i][0], $g_rIceBaseY - 6, _
+                              (Random() - 0.5) * 160, -40 - Random() * 60)
+                     Next
+                  EndIf
                EndIf
             EndIf
          Next
@@ -286,7 +347,6 @@ Func Thaw_Update($dt)
          EndIf
    EndSwitch
 
-   ; капли
    For $i = 0 To $MAX_DROP - 1
       If $g_aDrop[$i][3] = 0 Then ContinueLoop
       $g_aDrop[$i][2] += 420 * $dt
@@ -303,7 +363,6 @@ Func Thaw_Update($dt)
       If $g_aDrop[$i][1] >= $g_rIceBaseY Then $g_aDrop[$i][3] = 0
    Next
 
-   ; лёд убирает ТОЛЬКО трактор
    If Thaw_HasDebris() Then
       If $g_bCleanActive Then
          If $g_iCleanType <> 0 Then $g_iCleanType = 0
