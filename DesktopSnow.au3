@@ -1,12 +1,6 @@
-﻿#Region ;**** Directives created by AutoIt3Wrapper_GUI ****
-#AutoIt3Wrapper_Icon=..\Users\User\Downloads\Lumo-generated-2026-12-03-20.46.ico
+﻿#Region ;**** Параметры сборки ****
 #AutoIt3Wrapper_Res_Description=Снег на рабочем столе
-#AutoIt3Wrapper_Res_Fileversion=1.4.0.0
-#AutoIt3Wrapper_Res_ProductName=DesktopSnow
-#EndRegion ;**** Directives created by AutoIt3Wrapper_GUI ****
-#Region ;**** Параметры сборки ****
-#AutoIt3Wrapper_Res_Description=Снег на рабочем столе
-#AutoIt3Wrapper_Res_Fileversion=1.4.0.0
+#AutoIt3Wrapper_Res_Fileversion=1.5.0.0
 #AutoIt3Wrapper_Res_ProductName=DesktopSnow
 #EndRegion
 
@@ -25,7 +19,8 @@ Opt("TrayAutoPause", 0)
 Opt("TrayMenuMode", 3)
 Opt("TrayOnEventMode", 0)
 
-Global $g_idToggle, $g_idPiles, $g_idMelt, $g_idPauseFS, $g_idCall, $g_idSDK, $g_idAuto, $g_idReset, $g_idAbout, $g_idExit
+Global $g_idToggle, $g_idPiles, $g_idMelt, $g_idPauseFS, $g_idIceHits, $g_idCall, $g_idSDK
+Global $g_idAuto, $g_idReset, $g_idAbout, $g_idExit
 Global $g_idInt[4], $g_idWind[3], $g_idFPS[3]
 Global $g_hPrev = TimerInit()
 Global $g_hTickEnum = TimerInit()
@@ -68,6 +63,7 @@ Func Tray_Build()
    $g_idPiles = TrayCreateItem("Сугробы на окнах")
    $g_idMelt = TrayCreateItem("Плавное таяние")
    $g_idPauseFS = TrayCreateItem("Пауза поверх полноэкранных")
+   $g_idIceHits = TrayCreateItem("Сосульки валят окна")
    Local $mFPS = TrayCreateMenu("Частота кадров")
    $g_idFPS[0] = TrayCreateItem("20 FPS (экономно)", $mFPS)
    $g_idFPS[1] = TrayCreateItem("30 FPS (обычно)", $mFPS)
@@ -105,6 +101,7 @@ Func Tray_Refresh()
    TrayItemSetState($g_idPiles, _State($g_bPiles))
    TrayItemSetState($g_idMelt, _State($g_bMelt))
    TrayItemSetState($g_idPauseFS, _State($g_bPauseFS))
+   TrayItemSetState($g_idIceHits, _State($g_bIceHits))
    TrayItemSetState($g_idAuto, _State(Autostart_IsOn()))
 EndFunc
 
@@ -152,6 +149,9 @@ Func Tray_Handle()
          $g_bPauseFS = Not $g_bPauseFS
          Config_Save()
          Tray_Refresh()
+      Case $g_idIceHits
+         Thaw_ToggleHits()
+         Tray_Refresh()
       Case $g_idCall
          Cleaner_Force()
       Case $g_idSDK
@@ -168,10 +168,10 @@ Func Tray_Handle()
       Case $g_idReset
          Engine_ResetPiles()
       Case $g_idAbout
-         MsgBox(64, $APP_NAME, "Снег на рабочем столе, v1.4" & @CRLF & @CRLF & _
+         MsgBox(64, $APP_NAME, "Снег на рабочем столе, v1.5" & @CRLF & @CRLF & _
                "Снег, сугробы, осыпание, таяние, трактор и метла." & @CRLF & _
-               "Раз в несколько минут случается ОТТЕПЕЛЬ: сосульки, капли" & @CRLF & _
-               "и ведро на колёсиках; потом сосульки падают и их убирает трактор." & @CRLF & @CRLF & _
+               "Оттепель: сосульки, капли и ведро на колёсиках." & @CRLF & _
+               "Упавшая сосулька сворачивает окно, пятая — закрывает." & @CRLF & @CRLF & _
                "SDK-меню: Win+Alt+F11" & @CRLF & _
                "Настройки: " & $g_sIniFile)
       Case $g_idExit
